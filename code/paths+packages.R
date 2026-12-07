@@ -41,3 +41,28 @@ col.cat.org <- "#f58231"   # orange
 col.cat.red <- "#e6194b"   # red
 col.cat.blu <- "#0082c8"   # blue
 col.gray <- "gray65"       # gray for annotation lines, etc
+
+## function to redistribute from 0-1, removing any values below a threshold
+
+redistribute_proportions <- function(x, threshold = 0.01, drop = FALSE) {
+  # Optional: verify inputs are non-negative and roughly sum to 1
+  if (any(x < 0, na.rm = TRUE)) stop("Values must be non-negative.")
+  
+  # Identify values meeting the threshold
+  keep <- x >= threshold
+  
+  if (!any(keep, na.rm = TRUE)) {
+    warning("No values meet or exceed the threshold, keeping original vector.")
+    return(x)
+  }
+  
+  if (drop) {
+    # Return a shorter vector with sub-threshold elements removed
+    x_filtered <- x[keep]
+    return(x_filtered / sum(x_filtered))
+  } else {
+    # Keep original length/names, setting sub-threshold elements to 0
+    x[!keep] <- 0
+    return(x / sum(x))
+  }
+}
