@@ -29,13 +29,131 @@ for (m in seq(1,12)){
   }
 }
 
+# load ETgw input data
+df_ETgw_mo <- read_csv(file.path(path_data, "Processed", 
+                                 paste0("ETgw_02_", ETsource, "-", precipitationSource, "_avg", yrs, ".csv")))
+
+df_all <- left_join(df_sink, dplyr::select(df_ETgw_mo, -P_m3_ERA), by = c("cellid", "month"))
+
 # clean up df_sink weird values
-sf_sink <- 
-  df_sink |> 
+sf_cell <- 
+  df_all |> 
   right_join(sf_grid, by = "cellid") |> 
-  st_as_sf() |> 
-  mutate(precipAtSinkFromETgw_mm = 1000*precipAtSinkFromETgw_m3 / area_m2,
-         P_mm_ERA = 1000*P_m3_ERA / area_m2)
+  st_as_sf()
+
+## Plots: Precip from ETgw at each sink
+p_precipFromETgw.all.mm <-
+  ggplot(sf_cell, aes(fill = 1000*precipAtSinkFromETgw_m3/area_m2)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly Precip\nfrom ETgw [mm]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapPrecipFromETgw-all-mm.png"),
+       p_precipFromETgw.all.mm, width = 220, height = 110, units = "mm")
+
+p_precipFromETgw.all.prc <-
+  ggplot(sf_cell, aes(fill = precipAtSinkFromETgw_m3/P_m3_ERA)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly Precip\nfrom ETgw [-]", 
+                       direction = -1,
+                       limits = c(0, 1)) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapPrecipFromETgw-all-prc.png"),
+       p_precipFromETgw.all.prc, width = 220, height = 110, units = "mm")
+
+## Plots: ETgw data from each source
+p_ETgw.all.mm <-
+  ggplot(sf_cell, aes(fill = 1000*ETgw_m3/area_m2)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw [mm]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-all-mm.png"),
+       p_ETgw.all.mm, width = 220, height = 110, units = "mm")
+
+p_ETgw.all.prc <-
+  ggplot(sf_cell, aes(fill = ETgw_m3/ET_m3_source)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw [-]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-all-prc.png"),
+       p_ETgw.all.prc, width = 220, height = 110, units = "mm")
+
+p_ETgw.crop.mm <-
+  ggplot(sf_cell, aes(fill = 1000*ETgw_crop_m3/area_m2)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw-irr [mm]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-crop-mm.png"),
+       p_ETgw.crop.mm, width = 220, height = 110, units = "mm")
+
+p_ETgw.crop.prc <-
+  ggplot(sf_cell, aes(fill = ETgw_crop_m3/ET_m3_source)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw-irr [-]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-crop-prc.png"),
+       p_ETgw.crop.prc, width = 220, height = 110, units = "mm")
+
+
+p_ETgw.noncrop.mm <-
+  ggplot(sf_cell, aes(fill = 1000*ETgw_noncrop_m3/area_m2)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw-gde [mm]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-noncrop-mm.png"),
+       p_ETgw.noncrop.mm, width = 220, height = 110, units = "mm")
+
+p_ETgw.noncrop.prc <-
+  ggplot(sf_cell, aes(fill = ETgw_noncrop_m3/ET_m3_source)) +
+  geom_sf(color = NA) +
+  scale_fill_viridis_c(name = "Monthly ETgw-gde [-]", direction = -1) +
+  facet_wrap(~month, nrow = 3) +
+  theme(legend.position = "bottom",
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.border = element_blank())
+
+ggsave(file.path("figures+tables", "ETgw_04_MapETgw-noncrop-prc.png"),
+       p_ETgw.noncrop.prc, width = 220, height = 110, units = "mm")
+
+
+
+
+
 
 # minimum depth to consider in mm; everything below this, set to 0
 depth_tol_mm <- 1
