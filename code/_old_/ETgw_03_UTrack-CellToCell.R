@@ -1,21 +1,22 @@
-## GDE_05_UTrack-CellToCell.R
-# Monthly UTrack source-to-sink fractions for global GDE source cells
+## ETgw_03_UTrack-CellToCell.R
+# Monthly UTrack source-to-sink fractions for global ETgw source cells
 
 source(file.path("code", "paths+packages.R"))
 
-polygon_grid_file <- file.path("data", "ERA5_grid", "ERA5_grid_Global-Land-NoPoles.shp")
-etgw_file <- file.path(
-  path_data, "RohdeEtAl_GDEs", "SZ_Analysis", "GDE_04_ETgwByERA",
-  "GDE_04_ETgwByERA-AllCells.csv"
-)
+polygon_grid_file <- file.path("data", "ERA5_grid", "ERA5_grid_Global-NoSouthPole.shp")
+precipitationSource <- 'TerraClimate' # 'MSWEP' or 'TerraClimate'
+ETsource <- 'PML' # 'PML'
+yrs <- "2008-2017"
+etgw_file <- file.path(path_data, "Processed", paste0("ETgw_02_", ETsource, "-", precipitationSource, "_avg", yrs, ".csv"))
 utrack_directory <- file.path(path_data, "UTrack")
 output_directory <- file.path(
-  path_data, "RohdeEtAl_GDEs", "SZ_Analysis", "GDE_05_UTrack-CellToCell"
+  path_data, "Processed", "ETgw_03_UTrack-CellToCell"
 )
 flow_encoding <- "encoded-log"
 source_lon_chunk_size <- 4L
 months_run <- seq(1, 12)
 min_frac <- 1e-4
+
 
 normalize_longitude <- function(longitude) {
   (longitude + 180) %% 360 - 180
@@ -69,12 +70,14 @@ read_source_cells <- function(etgw_file, grid_cells, month) {
     stop("ETgw input file not found: ", etgw_file)
   }
   etgw <- read_csv(etgw_file, show_col_types = FALSE)
-  monthly_column <- sprintf("ETgw_m3_%02d", month)
+  monthly_column <- "Month"
   if (!all(c("cellid", monthly_column) %in% names(etgw))) {
     stop("ETgw input must contain cellid and ", monthly_column, ".")
   }
-  source_ids <- etgw |>
-    filter(!is.na(.data[[monthly_column]]), .data[[monthly_column]] > 0) |>
+  source_ids <- 
+    etgw |>
+    subset(Month == month) |> 
+    filter(!is.na(.data[["ETgw_m3"]]), .data[["ETgw_m3"]] > 0) |>
     pull(cellid) |>
     unique()
   if (length(source_ids) == 0) {
@@ -120,7 +123,7 @@ run_month <- function(month, source_cells, sink_cells, min_frac) {
   if (nrow(source_cells) == 0) {
     stop("No source cells supplied.")
   }
-
+  
   ut <- tidync::tidync(utrack_file)
   source_chunks <- source_cells |>
     mutate(
@@ -142,7 +145,7 @@ run_month <- function(month, source_cells, sink_cells, min_frac) {
   )
   source_ids_found <- integer()
   sinks_validated <- FALSE
-
+  
   for (chunk_i in seq_along(source_chunks)) {
     chunk_sources <- source_chunks[[chunk_i]]
     source_latitude <- chunk_sources$latitude[[1]]
@@ -160,7 +163,7 @@ run_month <- function(month, source_cells, sink_cells, min_frac) {
         sink_key = coordinate_key(targetlat, targetlon)
       ) |>
       filter(source_key %in% chunk_sources$coordinate_key)
-
+    
     if (!sinks_validated) {
       missing_sinks <- !sink_cells$coordinate_key %in% unique(flows$sink_key)
       if (any(missing_sinks)) {
@@ -168,7 +171,7 @@ run_month <- function(month, source_cells, sink_cells, min_frac) {
       }
       sinks_validated <- TRUE
     }
-
+    
     chunk_result <- flows |>
       transmute(
         cellid_source = chunk_sources$cellid[
@@ -189,7 +192,7 @@ run_month <- function(month, source_cells, sink_cells, min_frac) {
       mutate(fraction_sourceEvapToSink =
                fraction_sourceEvapToSink / sum(fraction_sourceEvapToSink)) |>
       ungroup()
-
+    
     missing_sources <- setdiff(chunk_sources$cellid, chunk_result$cellid_source)
     if (length(missing_sources) > 0) {
       stop("Source cells have no positive UTrack flow: ", paste(missing_sources, collapse = ", "))
