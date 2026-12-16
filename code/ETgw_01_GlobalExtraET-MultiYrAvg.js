@@ -1,25 +1,67 @@
 // Run in the Earth Engine Code Editor; start the CSV exports from the Tasks tab.
-// ExtraET is clipped per pixel for each month or year before polygon aggregation.
-// Polygon totals are averaged across years only when that band has a value in every year.
+// Multi-year ET-P is averaged per pixel before ExtraET and positive-area calculations.
+// Annual periods require 12 valid months; multi-year means require valid data in every year.
 var startYear = 2008;
 var endYear = 2017;
 var precipitationSource = 'TerraClimate'; // 'MSWEP' or 'TerraClimate'
 var ETsource = 'PML';
 var driveFolder = 'ETgw_01_GlobalExtraET-MultiYrAvg';
 var applyLandCoverMask = true;
+var runMode = 'global'; // 'global' or 'bbox'
+// Set all four coordinates for bbox mode; intersecting ERA cells are exported whole.
+var boundingBox = {
+  minLongitude: null,
+  minLatitude: null,
+  maxLongitude: null,
+  maxLatitude: null
+};
 
 var startDate = ee.Date.fromYMD(startYear, 1, 1);
 var endDate = ee.Date.fromYMD(endYear + 1, 1, 1);
 var yearCount = endYear - startYear + 1;
 var years = ee.List.sequence(startYear, endYear);
 var months = ee.List.sequence(1, 12);
-var outputBands = ['ET_m3', 'P_m3', 'ExtraET_m3', 'ExtraETcrop_m3', 'ExtraETnoncrop_m3'];
+var volumeBands = ['ET_m3', 'P_m3', 'ExtraET_m3', 'ExtraETcrop_m3', 'ExtraETnoncrop_m3'];
+var reducedBands = volumeBands.concat(['ETPpositiveArea_m2']);
+var outputBands = volumeBands.concat(['ETPpositive_pct']);
 
 var dataset = ee.ImageCollection('projects/pml_evapotranspiration/PML/OUTPUT/PML_V22a')
     .filterDate(startDate.advance(-8, 'day'), endDate)
     .select('ET');
 var etProjection = ee.Image(dataset.first()).projection();
 var eraGrid = ee.FeatureCollection('projects/ee-samzipper/assets/ERA5_grid_Global-NoSouthPole');
+
+function gridForRun() {
+  if (runMode === 'global') {
+    return eraGrid;
+  }
+  if (runMode !== 'bbox') {
+    throw new Error('Unknown run mode: ' + runMode);
+  }
+  var bounds = [
+    boundingBox.minLongitude,
+    boundingBox.minLatitude,
+    boundingBox.maxLongitude,
+    boundingBox.maxLatitude
+  ];
+  if (bounds.some(function(value) {
+    return typeof value !== 'number' || !isFinite(value);
+  }) || boundingBox.minLongitude < -180 || boundingBox.maxLongitude > 180 ||
+      boundingBox.minLatitude < -90 || boundingBox.maxLatitude > 90 ||
+      boundingBox.minLongitude >= boundingBox.maxLongitude ||
+      boundingBox.minLatitude >= boundingBox.maxLatitude) {
+    throw new Error('Bounding box must have valid min/max longitude and latitude values.');
+  }
+  var region = ee.Geometry.Rectangle([
+    boundingBox.minLongitude,
+    boundingBox.minLatitude,
+    boundingBox.maxLongitude,
+    boundingBox.maxLatitude
+  ], null, false);
+  return eraGrid.filterBounds(region);
+}
+
+var exportGrid = gridForRun();
 var landCover = ee.ImageCollection('MODIS/061/MCD12Q1')
     .filterDate(startDate, endDate)
     .select('LC_Type1')
@@ -121,37 +163,50 @@ function completeAnnualDepths(monthly) {
       .reproject(etProjection);
 }
 
-function volumesForYear(year, month) {
+function depthsForYear(year, month) {
   year = ee.Number(year);
   var monthly = monthlyDepthsForYear(year);
-  var depths = month === null
+  return month === null
       ? completeAnnualDepths(monthly)
       : ee.Image(monthly.filter(ee.Filter.eq('month', month)).first());
-  var crop = landCoverForYear(year).eq(12);
+}
+
+function meanDepthsForPeriod(month) {
+  var depthsByYear = ee.ImageCollection.fromImages(years.map(function(year) {
+    return depthsForYear(year, month);
+  }));
+  return depthsByYear.mean()
+      .updateMask(depthsByYear.count().eq(yearCount))
+      .setDefaultProjection(etProjection)
+      .reproject(etProjection);
+}
+
+function meanCropFraction() {
+  var cropByYear = ee.ImageCollection.fromImages(years.map(function(year) {
+    return landCoverForYear(year).eq(12).rename('crop_fraction').toFloat();
+  }));
+  return cropByYear.mean()
+      .updateMask(cropByYear.count().eq(yearCount))
+      .setDefaultProjection(etProjection)
+      .reproject(etProjection);
+}
+
+function volumesForPeriod(month, cropFraction) {
+  var depths = meanDepthsForPeriod(month);
+  var meanETP = depths.select('ET_minus_P');
   var pixelArea = ee.Image.pixelArea();
-  var extraVolume = depths.select('ET_minus_P').max(0).multiply(pixelArea).divide(1000);
+  var extraVolume = meanETP.max(0).multiply(pixelArea).divide(1000);
+  var positiveETPArea = meanETP.gt(0).multiply(pixelArea)
+      .rename('ETPpositiveArea_m2');
   return ee.Image.constant(0).rename('footprint')
       .addBands(depths.select('ET').multiply(pixelArea).divide(1000).rename('ET_m3'))
       .addBands(depths.select('P').multiply(pixelArea).divide(1000).rename('P_m3'))
       .addBands(extraVolume.rename('ExtraET_m3'))
-      .addBands(extraVolume.multiply(crop).rename('ExtraETcrop_m3'))
-      .addBands(extraVolume.multiply(crop.not()).rename('ExtraETnoncrop_m3'))
-      .select(outputBands)
-      .set('system:index', year.format('%04d'));
-}
-
-function meanYearlyTotals(feature) {
-  feature = ee.Feature(feature);
-  var result = ee.Feature(null, {cellid: feature.get('cellid')});
-  outputBands.forEach(function(band) {
-    var values = years.map(function(year) {
-      var name = ee.Number(year).format('%04d').cat('_').cat(band);
-      return feature.get(name);
-    }, true);
-    result = result.set(band, ee.Algorithms.If(
-        values.size().eq(yearCount), values.reduce(ee.Reducer.mean()), null));
-  });
-  return result;
+      .addBands(extraVolume.multiply(cropFraction).rename('ExtraETcrop_m3'))
+      .addBands(extraVolume.multiply(ee.Image.constant(1).subtract(cropFraction))
+          .rename('ExtraETnoncrop_m3'))
+      .addBands(positiveETPArea)
+      .select(reducedBands);
 }
 
 function createExports() {
@@ -163,25 +218,37 @@ function createExports() {
         projection.transform.length !== 6) {
       throw new Error('PML projection is missing its CRS or six-element transform; no exports created.');
     }
+    var cropFraction = meanCropFraction();
     function exportPeriod(month) {
-      // Separate bands preserve each year's pixel masks until after polygon aggregation.
-      var yearlyVolumes = ee.ImageCollection.fromImages(years.map(function(year) {
-        return volumesForYear(year, month);
-      })).toBands();
-      var yearlyTotals = yearlyVolumes.reduceRegions({
-        collection: eraGrid,
+      var periodVolumes = volumesForPeriod(month, cropFraction);
+      var totals = periodVolumes.reduceRegions({
+        collection: exportGrid,
         reducer: ee.Reducer.sum(),
         crs: projection.crs,
         crsTransform: projection.transform,
         tileScale: 4
       });
+      var output = totals.map(function(feature) {
+        feature = ee.Feature(feature);
+        var cellArea = feature.geometry().area();
+        var positiveArea = feature.get('ETPpositiveArea_m2');
+        var positivePercent = ee.Algorithms.If(
+            ee.Algorithms.IsEqual(positiveArea, null),
+            null,
+            ee.Algorithms.If(cellArea.gt(0),
+                ee.Number(positiveArea).divide(cellArea).multiply(100), null));
+        return feature.set('ETPpositive_pct', positivePercent);
+      });
       var name = 'ExtraET_ERAgrid_' + ETsource + '-' + precipitationSource +
           '_avg' + startYear + '-' + endYear;
+      if (runMode === 'bbox') {
+        name += '_bbox';
+      }
       if (month !== null) {
         name += '_' + ('0' + month).slice(-2);
       }
       Export.table.toDrive({
-        collection: yearlyTotals.map(meanYearlyTotals),
+        collection: output,
         description: name,
         folder: driveFolder,
         fileNamePrefix: name,

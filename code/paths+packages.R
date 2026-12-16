@@ -9,6 +9,7 @@ library(circlize)
 library(tidync)
 library(future)
 library(future.apply)
+library(exactextractr)
 
 # path to folder with data (too big for git repo)
 path_data <- file.path("C:/Users/s947z036/OneDrive - University of Kansas/Research/MoistureRecycling/")

@@ -27,24 +27,24 @@ for (y in seq(2001, 2024)){
   }
 }
 
-# make single band raster
-ppt <- rast(list.files(
-  path_MSWEP,
-  pattern = "\\.tif$",
-  full.names = TRUE
-))
-
-names(ppt) <- format(
-  seq(as.Date("2001-01-01"),
-      by = "month",
-      length.out = nlyr(ppt)),
-  "%Y_%m"
-)
-
-writeRaster(
-  ppt,
-  file.path(path_MSWEP, "MSWEPv316test_Stack_mmd_scale.tif"),
-  datatype = "INT2U", 
-  filetype="GTiff", 
-  overwrite = TRUE
-)
+# # make single band raster
+# ppt <- rast(list.files(
+#   path_MSWEP,
+#   pattern = "\\.tif$",
+#   full.names = TRUE
+# ))
+# 
+# names(ppt) <- format(
+#   seq(as.Date("2001-01-01"),
+#       by = "month",
+#       length.out = nlyr(ppt)),
+#   "%Y_%m"
+# )
+# 
+# writeRaster(
+#   ppt,
+#   file.path(path_MSWEP, "MSWEPv316test_Stack_mmd_scale.tif"),
+#   datatype = "INT2U", 
+#   filetype="GTiff", 
+#   overwrite = TRUE
+# )

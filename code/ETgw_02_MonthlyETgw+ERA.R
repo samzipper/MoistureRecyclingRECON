@@ -90,8 +90,12 @@ df_avgMonthly <-
   left_join(df_avgMonthly, df_era_monthly, by = c("cellid", "Month" = "month")) |> 
   left_join(dplyr::select(grid_coords, cellid, latitude, longitude), by = "cellid")
 
-# annual (not used)
+# annual (used to mask out any monthly values where annual ET-P < 0)
 df_y <- read_csv(file.path(path_extraET, paste0("ExtraET_ERAgrid_", ETsource, "-", precipitationSource, "_avg", yrs, ".csv")))
+
+# set avgMonthly ExtraET to 0 for cells with ExtraET == 0 at annual scale
+cellid_annual0 <- df_y$cellid[which(df_y$ExtraET_m3 == 0)]
+df_avgMonthly[df_avgMonthly$cellid %in% cellid_annual0, c("ExtraET_m3", "ExtraETcrop_m3", "ExtraETnoncrop_m3")] <- 0
 
 # average
 df_avgAnnual <- 

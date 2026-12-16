@@ -32,6 +32,11 @@ for (m in seq(1, 12)){
 # annual
 df_y <- read_csv(file.path(path_extraET, paste0("ExtraET_ERAgrid_", ETsource, "-", precipitationSource, "_avg", yrs, ".csv")))
 
+# check: no cell that is 0 in df_y should be positive in any month in df_my
+y_0 <- unique(df_y$cellid[which(df_y$ExtraET_m3 == 0)])
+my_non0 <- unique(df_my$cellid[which(df_my$ExtraET_m3 > 0)])
+which(!(my_non0 %in% y_0))
+
 # check: month and year P totals add up?
 df_m2y <- 
   df_my |> 
