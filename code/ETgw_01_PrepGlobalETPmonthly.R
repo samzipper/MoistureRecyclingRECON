@@ -40,7 +40,7 @@ if (process_MSWEP){
     mo <- sprintf("%02d", m)
     fnames <- file.path(path_MSWEP, paste0(years, mo, ".nc"))
     
-    # load precipitation
+    # load files
     r_mo <- 
       rast(fnames) |> 
       clamp(lower = 0) # ensure no negatives
@@ -83,7 +83,7 @@ if (process_TerraClimate){
   # get file names for all years
   fnames <- file.path(path_TerraClimate, paste0("TerraClimate_ppt_", years, ".nc"))
   
-  # load precipitation
+  # load files
   r_all <- 
     rast(fnames) |> 
     clamp(lower = 0) # ensure no negatives
@@ -133,7 +133,7 @@ if (process_GLASS){
     mo <- sprintf("%02d", m)
     fnames <- file.path(path_GLASS, paste0("ET_GLASS_1KM_", years, "_", mo, ".nc"))
     
-    # load precipitation
+    # load files
     r_mo <- 
       rast(fnames) |> 
       clamp(lower = 0) # ensure no negatives
@@ -142,7 +142,7 @@ if (process_GLASS){
     #  GLASS is saved as 10x mm/mo, so already in 10x
     r_mo_mean_project <-
       r_mo |> 
-      mean() |> 
+      mean(na.rm = T) |> 
       project(r_datum, method = "bilinear")
     
     # check crs
@@ -179,7 +179,7 @@ if (process_FLUXCOM){
   years_FLUXCOM <- seq(2001, 2015)
   fnames <- file.path(path_FLUXCOM, paste0("LE.RS.EBC-ALL.MLM-ALL.METEO-NONE.4320_2160.monthly.", years_FLUXCOM, ".nc"))
   
-  # load precipitation
+  # load files
   r_all <- 
     rast(fnames, lyrs = paste0("LE_", months)) |> 
     clamp(lower = 0) # ensure no negatives
@@ -225,5 +225,44 @@ if (process_FLUXCOM){
 # PML ---------------------------------------------------------------------
 
 if (process_PML){
+  # PML format: monthly TIFs that are already long-term averages from GEE;
+  #  4 TIFs (NE, NW, SE, SW) per month
+  path_PML <- file.path(path_data, "PML", "ETgw_00_PrepPML")
   
+  for (m in months){
+    # get file names for all years
+    mo <- sprintf("%02d", m)
+    fnames <- file.path(path_PML, paste0("PML_ET_30arcsec_", min(years), "-", max(years), "_", mo, "_", c("NE", "NW", "SW", "SE"), ".tif"))
+    
+    # load files as raster collection and mosaic
+    r_mo <- 
+      sprc(fnames) |> 
+      mosaic() |> 
+      clamp(lower = 0) # ensure no negatives
+    
+    # project to datum raster
+    r_mo_mean_project <-
+      r_mo |> 
+      project(r_datum, method = "bilinear")
+    
+    # check crs
+    if (crs(r_mo_mean_project) != crs(r_datum)) stop("PML CRS does not match")
+    
+    # save plot
+    png(file.path(path_out, "maps", paste0("ET_PML_", mo, "_mmMoAvg.png")), 
+        width = 3200, height = 1600, res = 300)
+    plot(r_mo_mean_project, main = paste0("PML ET, month ", mo))
+    dev.off()
+    
+    # save raster as 10x integer
+    writeRaster(round(10*r_mo_mean_project),
+                file.path(path_out, paste0("ET_PML_", mo, "_10xmmMoAvg.tif")),
+                datatype = "INT2U", filetype="GTiff", overwrite = TRUE)
+    
+    rm(r_mo_mean_project)
+    rm(r_mo)
+    gc()
+    
+    print(paste0("PML ", mo, " complete, ", Sys.time()))
+  }
 }

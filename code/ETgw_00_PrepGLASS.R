@@ -20,7 +20,7 @@ if (test_mode) {
   years <- 2001L
   months <- c(1, 7)
 } else {
-  years <- seq(2001, 2020) #sort(as.integer(list.files(path_in, pattern = "^[0-9]{4}$")))
+  years <- seq(2021, 2024) #sort(as.integer(list.files(path_in, pattern = "^[0-9]{4}$")))
   months <- 1:12
 }
 
